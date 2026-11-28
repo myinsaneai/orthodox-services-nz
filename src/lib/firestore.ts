@@ -21,6 +21,8 @@ import { isRole } from './roles';
 import { signInMethods } from './signIn';
 import { safePhotoUrl } from './photoUrl';
 import { serviceDayId, serviceDayPayload, isEmptyDay, templatePayload, entryTypePayload } from './scheduleDocs';
+import { readNotice } from './siteNotice';
+import type { SiteNotice, noticePayload } from './siteNotice';
 import type { SignInMethod } from './signIn';
 import type { RoleName } from './roles';
 
@@ -331,6 +333,17 @@ export async function deleteUserProfile(uid: string) {
 }
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
+
+/** The welcome message (settings/siteNotice). Gives null while nothing has been saved yet. */
+export function subscribeSiteNotice(cb: (notice: SiteNotice | null) => void, onError?: () => void): Unsubscribe {
+  return onSnapshot(doc(db, 'settings', 'siteNotice'),
+    snap => cb(snap.exists() ? readNotice(snap.data()) : null),
+    () => onError?.());
+}
+/** Admins only (My page → Site Setup). The rules check the shape and that `updatedAt` is the server time. */
+export async function saveSiteNotice(payload: ReturnType<typeof noticePayload>) {
+  await setDoc(doc(db, 'settings', 'siteNotice'), { ...payload, updatedAt: serverTimestamp() });
+}
 
 export async function getSiteSettings(): Promise<SiteSettings | null> {
   const snap = await getDoc(doc(db, 'settings', 'site'));

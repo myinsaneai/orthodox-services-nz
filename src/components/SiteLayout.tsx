@@ -8,6 +8,7 @@ import { useLang } from '../contexts/LangContext';
 import { t } from '../lib/i18n';
 import type { StringKey } from '../lib/i18n';
 import LangToggle from './LangToggle';
+import SiteNotice from './SiteNotice';
 import { useRoleHint } from '../hooks/useRoleHint';
 import { setRoleHint } from '../lib/authHint';
 import { isAtLeast } from '../lib/roles';
@@ -29,6 +30,7 @@ const MY_PAGE_SECTIONS: { to: string; key: StringKey; min: RoleName }[] = [
   { to: '/admin/schedule', key: 'navSchedule', min: 'coordinator' },
   { to: '/admin/templates', key: 'navTemplates', min: 'admin' },
   { to: '/admin/users',   key: 'navUsers',   min: 'admin' },
+  { to: '/admin/site-setup', key: 'navSiteSetup', min: 'admin' },
 ];
 
 // Log in / Log out sits next to the menu, outside the <nav>, so the menu stays
@@ -104,6 +106,8 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         </div>
         <img className="seal" src={sealRight} alt="Holy Metropolis of New Zealand" />
       </header>
+
+      {!pathname.startsWith('/admin') && <SiteNotice />}
 
       <main style={{ flex: 1 }}>{children}</main>
     </div>

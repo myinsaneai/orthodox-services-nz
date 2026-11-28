@@ -44,6 +44,16 @@ service cloud.firestore {
     function optStr(f, max) {
       return request.resource.data.get(f, '') is string && request.resource.data.get(f, '').size() <= max;
     }
+    function noticeOk() {
+      return request.resource.data.keys().hasOnly(['enabled','version','titleEn','titleEl','bodyEn','bodyEl','updatedAt'])
+          && request.resource.data.keys().hasAll(['enabled','version','titleEn','titleEl','bodyEn','bodyEl','updatedAt'])
+          && request.resource.data.enabled is bool
+          && request.resource.data.version is number
+          && request.resource.data.version >= 1 && request.resource.data.version <= 1000000
+          && reqStr('titleEn', 1, 120) && optStr('titleEl', 120)
+          && optStr('bodyEn', 5000) && optStr('bodyEl', 5000)
+          && request.resource.data.updatedAt == request.time;
+    }
     function parishOk(id) {
       return request.resource.data.keys().hasOnly(
                ['slug', 'nameEn', 'nameEl', 'state', 'city', 'cityEl', 'address', 'descriptionEn', 'descriptionEl',
@@ -83,7 +93,17 @@ service cloud.firestore {
     }
     // Public read; superadmin write (groups, site settings).
     match /groups/{id}    { allow read: if true; allow write: if isSuperAdmin(); }
-    match /settings/{id}  { allow read: if true; allow write: if isSuperAdmin(); }
+    match /settings/{id}  { allow read: if true; allow write: if isSuperAdmin() && id != 'siteNotice'; }
+
+    // The welcome message shown to visitors ("How to use this page"), edited in My page > Site Setup.
+    // Public read. An admin or superadmin writes it; the shape and sizes are checked, `version` is a small
+    // positive number, and `updatedAt` must be the server time. Only a superadmin may delete it (the site
+    // then falls back to its built-in text).
+    match /settings/siteNotice {
+      allow read: if true;
+      allow create, update: if isAdminUp() && noticeOk();
+      allow delete: if isSuperAdmin();
+    }
 
     // Service days: what a parish posts for one day, as free text in English and Greek, in the document
     // `<parishId>_<YYYY-MM-DD>`. Public read. An admin or superadmin writes any parish's days; a coordinator

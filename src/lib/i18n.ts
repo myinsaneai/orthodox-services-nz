@@ -60,6 +60,8 @@ const strings = {
   navMyPage:       { en: 'My page', el: 'Η σελίδα μου' },
   navProfile:      { en: 'Profile', el: 'Προφίλ' },
   navUsers:        { en: 'Users', el: 'Χρήστες' },
+  navSiteSetup:    { en: 'Site Setup', el: 'Ρυθμίσεις ιστότοπου' },
+  closeNotice:     { en: 'Close this message', el: 'Κλείσιμο μηνύματος' },
 } as const;
 
 export type StringKey = keyof typeof strings;

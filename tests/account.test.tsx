@@ -14,6 +14,8 @@ vi.mock('../src/admin/signOut', () => ({
   },
 }));
 
+vi.mock('../src/lib/firestore', () => ({ subscribeSiteNotice: () => () => {} }));
+
 import { LangProvider } from '../src/contexts/LangContext';
 import SiteLayout from '../src/components/SiteLayout';
 import { getRoleHint, setRoleHint } from '../src/lib/authHint';
@@ -66,7 +68,7 @@ describe('header account control', () => {
       cleanup();
     });
   });
-  it('the second line shows only inside My page: Profile first; Schedule from coordinators up; Templates and Users for admins', () => {
+  it('the second line shows only inside My page: Profile first; Schedule from coordinators up; Templates, Users and Site Setup for admins', () => {
     const sections = (role: 'user' | 'coordinator' | 'admin' | 'superadmin') => {
       localStorage.clear(); setRoleHint(role);
       render(
@@ -81,8 +83,8 @@ describe('header account control', () => {
     };
     expect(sections('user')).toEqual(['Profile']);
     expect(sections('coordinator')).toEqual(['Profile', 'Schedule']);
-    expect(sections('admin')).toEqual(['Profile', 'Schedule', 'Templates', 'Users']);
-    expect(sections('superadmin')).toEqual(['Profile', 'Schedule', 'Templates', 'Users']);
+    expect(sections('admin')).toEqual(['Profile', 'Schedule', 'Templates', 'Users', 'Site Setup']);
+    expect(sections('superadmin')).toEqual(['Profile', 'Schedule', 'Templates', 'Users', 'Site Setup']);
 
     localStorage.clear(); setRoleHint('admin');
     mount();                                         // on /services: no second line

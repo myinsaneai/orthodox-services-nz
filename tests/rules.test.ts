@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PHOTO_URL_PATTERN } from '../src/lib/photoUrl';
 import { MAP_URL_PATTERN } from '../src/lib/mapUrl';
+import { DEFAULT_NOTICE, draftFrom, noticePayload, TITLE_MAX, BODY_MAX } from '../src/lib/siteNotice';
 import { DAY_TEXT_MAX, serviceDayId, serviceDayPayload, templatePayload, entryTypePayload } from '../src/lib/scheduleDocs';
 
 const rules = readFileSync('firestore.rules', 'utf8');
@@ -195,6 +196,39 @@ describe('more rules', () => {
     expect(rules).toMatch(/!newKeys\(\)\.hasAny\(\['profileEdited'\]\) \|\| request\.resource\.data\.profileEdited == true/);
     const create = rules.slice(rules.indexOf('function newProfileOk'), rules.indexOf('function selfEditOk'));
     expect(create).not.toContain('profileEdited');
+  });
+});
+
+describe('the welcome message rules (settings/siteNotice)', () => {
+  const notice = rules.slice(rules.indexOf('match /settings/siteNotice'), rules.indexOf('match /settings/siteNotice') + 400);
+  const fn = rules.slice(rules.indexOf('function noticeOk'), rules.indexOf('function parishOk'));
+  it('is readable by all, written by admins only, deleted by a superadmin only', () => {
+    expect(notice).toMatch(/allow read: if true/);
+    expect(notice).toMatch(/allow create, update: if isAdminUp\(\) && noticeOk\(\)/);
+    expect(notice).toMatch(/allow delete: if isSuperAdmin\(\)/);
+  });
+  it('the general settings rule leaves siteNotice to the specific rule', () => {
+    expect(block('settings')).toMatch(/allow write: if isSuperAdmin\(\) && id != 'siteNotice'/);
+  });
+  it('checks the fields, the sizes, the version and the server time', () => {
+    ['enabled', 'version', 'titleEn', 'titleEl', 'bodyEn', 'bodyEl', 'updatedAt'].forEach(f => expect(fn).toContain(`'${f}'`));
+    expect(fn).toContain('hasOnly');
+    expect(fn).toContain('hasAll');
+    expect(fn).toMatch(/enabled is bool/);
+    expect(fn).toMatch(/version is number/);
+    expect(fn).toMatch(/updatedAt == request\.time/);
+    expect(fn).toMatch(/reqStr\('titleEn', 1, 120\)/);
+    expect(fn).toMatch(/optStr\('bodyEn', 5000\)/);
+  });
+  it('what the code saves has exactly the fields the rule allows', () => {
+    const payload = Object.keys(noticePayload(draftFrom(DEFAULT_NOTICE), 1)).concat('updatedAt').sort();
+    const allowed = [...fn.slice(0, fn.indexOf('hasAll')).matchAll(/'(\w+)'/g)].map(m => m[1]).sort();
+    expect(payload).toEqual(allowed);
+    expect(code).toMatch(/setDoc\(doc\(db, 'settings', 'siteNotice'\), \{ \.\.\.payload, updatedAt: serverTimestamp\(\) \}\)/);
+  });
+  it('the limits in the code match the rule', () => {
+    expect(TITLE_MAX).toBe(120);
+    expect(BODY_MAX).toBe(5000);
   });
 });
 

@@ -20,6 +20,7 @@ vi.mock('../src/lib/firebaseAdmin', () => ({ auth: {}, storage: {} }));
 vi.mock('../src/lib/firestore', () => ({
   subscribeParishes: (cb: any) => { cb([]); return () => {}; },
   subscribeGroups: (cb: any) => { cb([]); return () => {}; },
+  subscribeSiteNotice: () => () => {},          // never answers: no welcome message in these tests
   subscribeServiceDaysForMonth: (_ym: any, cb: any) => { cb([]); return () => {}; },
   subscribeServiceTemplates: (cb: any) => { cb([]); return () => {}; },
   subscribeServiceEntryTypes: (cb: any) => { cb([]); return () => {}; },
@@ -147,7 +148,7 @@ describe('admin area (My page)', () => {
     const main = screen.getByRole('navigation', { name: 'Main navigation' });
     expect(within(main).getByRole('link', { name: 'My page' }).getAttribute('href')).toBe('/admin');
     const sub = screen.getByRole('navigation', { name: 'My page sections' });
-    expect(within(sub).getAllByRole('link').map(a => a.textContent)).toEqual(['Profile', 'Schedule', 'Templates', 'Users']);
+    expect(within(sub).getAllByRole('link').map(a => a.textContent)).toEqual(['Profile', 'Schedule', 'Templates', 'Users', 'Site Setup']);
     expect(within(sub).getByRole('link', { name: 'Users' }).getAttribute('href')).toBe('/admin/users');
   });
   it('the Users line opens the Users page for an admin', async () => {
