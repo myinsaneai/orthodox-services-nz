@@ -397,19 +397,23 @@ a { color: inherit; }
 }
 
 /* ── Welcome message (public) and its editor (My page → Site Setup) ── */
-.site-notice-wrap { max-width: 960px; margin: 14px auto 0; padding: 0 16px; width: 100%; box-sizing: border-box; }
-.site-notice {
-  background: var(--color-cream); border: 1px solid var(--color-accent); border-left: 4px solid var(--color-primary);
-  border-radius: 6px; padding: 12px 16px 10px;
+/* A band attached under the header, so it reads as part of the site frame and not as a box floating
+   between the header and the page title. It is white, which separates it from the cream title band below. */
+.site-notice-wrap {
+  background: #fff; border-bottom: 1px solid var(--color-accent);
+  padding: 10px var(--gutter) 8px;
 }
+.site-notice { padding: 2px 0 2px 14px; border-left: 3px solid var(--color-primary); }
+/* In the Site Setup preview the card stands alone, so it gets its own box. */
+.ed .site-notice { padding: 10px 14px; background: var(--color-cream); border: 1px solid var(--color-card-border); border-left: 3px solid var(--color-primary); border-radius: 4px; }
 .site-notice__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.site-notice__title { margin: 0 0 6px; font-size: 17px; color: var(--color-primary); }
+.site-notice__title { margin: 0 0 4px; font-size: 16px; color: var(--color-primary); }
 .site-notice__close {
   flex: none; width: 32px; height: 32px; margin: -4px -8px 0 0; border: 0; background: none; cursor: pointer;
   font-size: 24px; line-height: 1; color: var(--color-muted); border-radius: 4px;
 }
 .site-notice__close:hover, .site-notice__close:focus-visible { color: var(--color-primary); background: rgba(0,0,0,0.05); }
-.site-notice__body { font-size: 15px; line-height: 1.5; }
+.site-notice__body { font-size: 14px; line-height: 1.45; max-width: 820px; }
 .site-notice__body p { margin: 0 0 6px; }
 .site-notice__body ul, .site-notice__body ol { margin: 0 0 4px; padding-left: 22px; }
 .site-notice__body li { margin-bottom: 4px; }
