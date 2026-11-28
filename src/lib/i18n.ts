@@ -61,6 +61,7 @@ const strings = {
   navProfile:      { en: 'Profile', el: 'Προφίλ' },
   navUsers:        { en: 'Users', el: 'Χρήστες' },
   navSiteSetup:    { en: 'Site Setup', el: 'Ρυθμίσεις ιστότοπου' },
+  showNotice:      { en: 'Show information message', el: 'Εμφάνιση ενημερωτικού μηνύματος' },
   closeNotice:     { en: 'Close this message', el: 'Κλείσιμο μηνύματος' },
 } as const;
 

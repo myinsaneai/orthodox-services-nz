@@ -10,7 +10,9 @@ vi.mock('../src/lib/firestore', () => ({
 
 import { LangProvider } from '../src/contexts/LangContext';
 import SiteLayout from '../src/components/SiteLayout';
-import SiteNotice, { resetNoticeCache } from '../src/components/SiteNotice';
+import SiteNotice from '../src/components/SiteNotice';
+import { resetNoticeCache } from '../src/hooks/useSiteNotice';
+import { reopenNotice } from '../src/lib/siteNotice';
 import { DEFAULT_NOTICE, readNotice } from '../src/lib/siteNotice';
 
 const mount = (path = '/parishes', lang?: 'el') => {
@@ -23,7 +25,7 @@ const mount = (path = '/parishes', lang?: 'el') => {
 };
 
 beforeEach(() => {
-  localStorage.clear(); resetNoticeCache(); h.send = null; h.fail = null; h.subs = 0;
+  localStorage.clear(); reopenNotice(); resetNoticeCache(); h.send = null; h.fail = null; h.subs = 0;
   Object.defineProperty(navigator, 'language', { value: 'en-NZ', configurable: true });
 });
 afterEach(cleanup);
@@ -84,6 +86,15 @@ describe('welcome message', () => {
     mount();
     act(() => h.fail!());
     expect(screen.getByRole('region', { name: 'How to use this page' })).toBeTruthy();
+  });
+  it('shows again after "reopen" (the Parishes page button), and stays until it is closed again', () => {
+    mount();
+    act(() => h.send(null));
+    fireEvent.click(screen.getByRole('button', { name: 'Close this message' }));
+    expect(screen.queryByRole('region')).toBeNull();
+    act(() => reopenNotice());
+    expect(screen.getByRole('region', { name: 'How to use this page' })).toBeTruthy();
+    expect(localStorage.getItem('gp_notice_closed')).toBeNull();
   });
   it('is not shown inside My page', () => {
     mount('/admin/profile');

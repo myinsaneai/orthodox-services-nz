@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   DEFAULT_NOTICE, readNotice, noticeFor, draftFrom, draftProblem, noticePayload,
-  closedVersion, closeNotice, shouldShow, TITLE_MAX,
+  closedVersion, closeNotice, reopenNotice, canReopen, subscribeClosed, shouldShow, TITLE_MAX,
 } from '../src/lib/siteNotice';
 import { htmlToText } from '../src/lib/sanitizeHtml';
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); reopenNotice(); });
 
 describe('the standard message', () => {
   it('is the text the site owner asked for', () => {
@@ -96,6 +96,35 @@ describe('who has closed it', () => {
     expect(shouldShow({ ...DEFAULT_NOTICE, version: 2 }, 1)).toBe(true);
     expect(shouldShow({ ...DEFAULT_NOTICE, enabled: false }, 0)).toBe(false);
     expect(shouldShow({ ...DEFAULT_NOTICE, bodyEn: '<p></p>' }, 0)).toBe(false);
+  });
+  it('"reopen" forgets the closed version, and tells listeners', () => {
+    const seen = vi.fn();
+    const off = subscribeClosed(seen);
+    closeNotice(2);
+    expect(seen).toHaveBeenCalledTimes(1);
+    reopenNotice();
+    expect(seen).toHaveBeenCalledTimes(2);
+    expect(closedVersion()).toBe(0);
+    expect(localStorage.getItem('gp_notice_closed')).toBeNull();
+    off();
+    closeNotice(1);
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+  it('still hides the message in a browser that blocks storage', () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    closeNotice(1);
+    expect(closedVersion()).toBe(1);
+    reopenNotice();
+    expect(closedVersion()).toBe(0);
+    get.mockRestore(); set.mockRestore();
+  });
+  it('offers "Show information message" only when there is a message and it has been closed', () => {
+    expect(canReopen(DEFAULT_NOTICE, 0)).toBe(false);
+    expect(canReopen(DEFAULT_NOTICE, 1)).toBe(true);
+    expect(canReopen({ ...DEFAULT_NOTICE, version: 2 }, 1)).toBe(false);      // a newer version shows by itself
+    expect(canReopen({ ...DEFAULT_NOTICE, enabled: false }, 1)).toBe(false);
+    expect(canReopen({ ...DEFAULT_NOTICE, bodyEn: '<p></p>' }, 1)).toBe(false);
   });
   it('treats a damaged stored value as "not closed"', () => {
     localStorage.setItem('gp_notice_closed', 'abc');

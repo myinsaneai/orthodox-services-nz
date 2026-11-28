@@ -3,20 +3,24 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const h = vi.hoisted(() => ({ parishes: [] as any[], role: null as string | null, writes: [] as any[], fail: false }));
+const h = vi.hoisted(() => ({ parishes: [] as any[], role: null as string | null, writes: [] as any[], fail: false, notice: null as any, answer: true }));
 vi.mock('../src/hooks/useRoleHint', () => ({ useRoleHint: () => h.role }));
 vi.mock('../src/lib/firestore', () => ({
   subscribeParishes: (cb: (p: any[]) => void) => { cb(h.parishes); return () => {}; },
+  subscribeSiteNotice: (cb: (n: any) => void) => { if (h.answer) cb(h.notice); return () => {}; },
   setParishOrder: async (items: any[]) => { if (h.fail) throw Object.assign(new Error('denied'), { code: 'permission-denied' }); h.writes.push(items); },
 }));
 
 import { LangProvider } from '../src/contexts/LangContext';
 import ParishesPage from '../src/pages/ParishesPage';
+import { resetNoticeCache } from '../src/hooks/useSiteNotice';
+import { DEFAULT_NOTICE, closeNotice, reopenNotice } from '../src/lib/siteNotice';
 
 const mount = () => render(<MemoryRouter><LangProvider><ParishesPage /></LangProvider></MemoryRouter>);
 
 beforeEach(() => {
-  h.role = null; h.writes = []; h.fail = false;
+  h.role = null; h.writes = []; h.fail = false; h.notice = null; h.answer = true;
+  reopenNotice(); resetNoticeCache();
   localStorage.clear();
   Object.defineProperty(navigator, 'language', { value: 'en-NZ', configurable: true });
   h.parishes = [
@@ -317,3 +321,39 @@ describe('favourites', () => {
   });
 });
 
+describe('"Show information message" button', () => {
+  const button = () => screen.queryByRole('button', { name: 'Show information message' });
+  it('is not there while the message is showing (it was not closed)', () => {
+    mount();
+    expect(button()).toBeNull();
+  });
+  it('is there once the message has been closed, and brings the message back', () => {
+    closeNotice(1);
+    mount();
+    expect(button()).toBeTruthy();
+    fireEvent.click(button()!);
+    expect(localStorage.getItem('gp_notice_closed')).toBeNull();
+    expect(button()).toBeNull();                       // the message is showing again, so no button
+  });
+  it('is not there when an admin has switched the message off, or it has not been read yet', () => {
+    closeNotice(1);
+    h.notice = { ...DEFAULT_NOTICE, enabled: false };
+    mount();
+    expect(button()).toBeNull();
+    cleanup(); resetNoticeCache(); h.notice = null; h.answer = false;
+    mount();
+    expect(button()).toBeNull();
+  });
+  it('is not there when an admin has raised the version (the message shows by itself)', () => {
+    closeNotice(1);
+    h.notice = { ...DEFAULT_NOTICE, version: 2 };
+    mount();
+    expect(button()).toBeNull();
+  });
+  it('is in Greek in Greek', () => {
+    localStorage.setItem('gp_lang', 'el');
+    closeNotice(1);
+    mount();
+    expect(screen.getByRole('button', { name: 'Εμφάνιση ενημερωτικού μηνύματος' })).toBeTruthy();
+  });
+});

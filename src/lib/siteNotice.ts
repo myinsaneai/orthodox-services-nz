@@ -94,20 +94,50 @@ export function noticePayload(d: NoticeDraft, currentVersion: number) {
 // ── Who has closed it ────────────────────────────────────────────────────────────────────────────
 
 const KEY = 'gp_notice_closed';
+const CHANGED = 'gp-notice-closed';
+let memory = 0;                    // used too, so a browser that blocks storage still hides the message until reload
 
 /** The version this browser has closed (0 = none). */
 export function closedVersion(): number {
+  let stored = 0;
   try {
     const n = Number(localStorage.getItem(KEY));
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-  } catch { return 0; }
+    stored = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  } catch { /* storage blocked */ }
+  return Math.max(stored, memory);
+}
+
+function changed() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHANGED));
 }
 
 export function closeNotice(version: number): void {
-  try { localStorage.setItem(KEY, String(version)); } catch { /* storage blocked: it stays closed until the page is reloaded */ }
+  memory = version;
+  try { localStorage.setItem(KEY, String(version)); } catch { /* see `memory` */ }
+  changed();
+}
+
+/** "Show information message": forgets that it was closed, so it is shown again (until it is closed again). */
+export function reopenNotice(): void {
+  memory = 0;
+  try { localStorage.removeItem(KEY); } catch { /* storage blocked */ }
+  changed();
+}
+
+/** For useSyncExternalStore: told when the notice is closed or reopened here, or in another tab. */
+export function subscribeClosed(cb: () => void): () => void {
+  const onStorage = (e: StorageEvent) => { if (e.key === KEY || e.key === null) cb(); };
+  window.addEventListener(CHANGED, cb);
+  window.addEventListener('storage', onStorage);
+  return () => { window.removeEventListener(CHANGED, cb); window.removeEventListener('storage', onStorage); };
 }
 
 /** Show it when it is on, has words, and this browser has not closed this version (or a newer one). */
 export function shouldShow(n: SiteNotice, closed: number): boolean {
   return n.enabled && n.version > closed && htmlToText(n.bodyEn).length > 0;
+}
+
+/** Offer "Show information message": there is a message to show, and this browser has closed it. */
+export function canReopen(n: SiteNotice, closed: number): boolean {
+  return n.enabled && htmlToText(n.bodyEn).length > 0 && n.version <= closed;
 }

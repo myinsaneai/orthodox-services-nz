@@ -17,6 +17,8 @@ import { groupByState, moveParishInList } from '../lib/parishes';
 import { stateById } from '../lib/states';
 import { safeMapUrl } from '../lib/mapUrl';
 import { safePhotoUrl } from '../lib/photoUrl';
+import { useSiteNotice } from '../hooks/useSiteNotice';
+import { canReopen, reopenNotice } from '../lib/siteNotice';
 
 export default function ParishesPage() {
   const { lang } = useLang();
@@ -29,6 +31,12 @@ export default function ParishesPage() {
   // Admin buttons: shown from the stored role hint (display only; the Firestore rules decide who may write).
   const canManage = isAtLeast(useRoleHint(), 'admin');
   const favIds = useFavourites();
+  const { notice, closed } = useSiteNotice();
+  const offerNotice = !!notice && canReopen(notice, closed);
+  const showNotice = () => {
+    reopenNotice();
+    if (typeof window.scrollTo === 'function') { try { window.scrollTo({ top: 0 }); } catch { /* not supported */ } }
+  };
   const visible = useMemo(() => parishes.filter(p => p.visible), [parishes]);
   // Starred parishes go first, in one section (state by state, then in the usual order); the rest stay in their states.
   const favourites = useMemo(
@@ -110,6 +118,11 @@ export default function ParishesPage() {
       </div>
 
       <div className="page">
+        {offerNotice && (
+          <div className="pc-notice-btn">
+            <button type="button" className="pc-notice-btn__b" onClick={showNotice}>{t('showNotice', lang)}</button>
+          </div>
+        )}
         {failed && <p role="alert" className="svc-error">{t('reorderFailed', lang)} ({failed})</p>}
         {favourites.length === 0 && visible.length > 0 && <p className="pc-hint">{t('favouritesHint', lang)}</p>}
         {favourites.length > 0 && (

@@ -435,3 +435,11 @@ a { color: inherit; }
 .rte__box:focus { outline: 2px solid var(--color-accent); outline-offset: 0; }
 .rte__box p { margin: 0 0 6px; }
 .rte__box ul, .rte__box ol { margin: 0 0 6px; padding-left: 22px; }
+
+/* "Show information message" on the Parishes page (only while the welcome message is closed) */
+.pc-notice-btn { margin: 0 0 12px; }
+.pc-notice-btn__b {
+  font: inherit; font-size: 13px; padding: 4px 12px; cursor: pointer; background: #fff; color: var(--color-primary);
+  border: 1px solid var(--color-card-border); border-radius: 999px;
+}
+.pc-notice-btn__b:hover, .pc-notice-btn__b:focus-visible { border-color: var(--color-primary); background: var(--color-cream); }
