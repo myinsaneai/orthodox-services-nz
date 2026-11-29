@@ -6,7 +6,7 @@
 //   ?month=2026-12                     the month (default: this month, New Zealand time)
 //   ?view=list                         the list (default: the calendar grid; ?view=calendar still works)
 
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLang } from '../contexts/LangContext';
 import { t } from '../lib/i18n';
@@ -20,6 +20,9 @@ import { monthTitle } from '../lib/monthFormat';
 import { entriesByDate } from '../lib/serviceDays';
 import ServiceList from '../components/ServiceList';
 import ServiceCalendar from '../components/ServiceCalendar';
+
+// "Become a coordinator" needs firebase/auth, so it is loaded only for a signed-in user or coordinator.
+const BecomeCoordinator = lazy(() => import('../admin/BecomeCoordinator'));
 
 const chip = (active: boolean): React.CSSProperties => ({
   fontSize: 12, padding: '4px 10px', borderRadius: 14, cursor: 'pointer',
@@ -40,7 +43,8 @@ export default function SchedulePage() {
   const [parishesLoaded, setParishesLoaded] = useState(false);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // A hint only: it decides whether to show the Edit links. The editor page and the rules do the real check.
-  const canEdit = isAtLeast(useRoleHint(), 'coordinator');
+  const hint = useRoleHint();
+  const canEdit = isAtLeast(hint, 'coordinator');
 
   const groupSlug = params.get('group');
   const parishSlug = params.get('parish');
@@ -76,6 +80,9 @@ export default function SchedulePage() {
   );
   // A single parish needs no parish names; "all" and groups do.
   const editParish = parishSlug && Array.isArray(scope) && scope.length === 1 ? `&parish=${encodeURIComponent(parishSlug)}` : '';
+  // The one parish that is open (a single ?parish=), for the "Become a coordinator" button.
+  const openParish = parishSlug ? parishes.find(p => p.slug === parishSlug) : undefined;
+  const canApply = !!openParish && (hint === 'user' || hint === 'coordinator');
   const multi = scope === 'all' || (Array.isArray(scope) && scope.length > 1);
 
   // Change one part of the selection and keep the others.
@@ -122,6 +129,10 @@ export default function SchedulePage() {
             </select>
           )}
         </div>
+
+        {canApply && openParish && (
+          <Suspense fallback={null}><BecomeCoordinator key={openParish.id} parish={openParish} /></Suspense>
+        )}
 
         <div className="svc-toolbar">
           <button type="button" className="svc-nav" aria-label={t('prevMonth', lang)} onClick={() => goMonth(addMonths(ym, -1))}>←</button>

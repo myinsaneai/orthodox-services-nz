@@ -25,6 +25,8 @@ vi.mock('../src/lib/firestore', () => ({
   },
 }));
 
+vi.mock('../src/admin/BecomeCoordinator', () => ({ default: ({ parish }: any) => <div data-testid="become">{parish.nameEn}</div> }));
+
 import { LangProvider } from '../src/contexts/LangContext';
 import SchedulePage from '../src/pages/SchedulePage';
 
@@ -436,5 +438,27 @@ describe('Edit links (role hint)', () => {
     Object.defineProperty(navigator, 'language', { value: 'el-GR', configurable: true });
     mount('/services?month=2026-11');
     expect(screen.getByRole('link', { name: 'Επεξεργασία προγράμματος' })).toBeTruthy();
+  });
+});
+
+describe('"Become a coordinator" on an open parish', () => {
+  const setHint = (v: string | null) => { if (v) localStorage.setItem('gp_role', v); else localStorage.removeItem('gp_role'); };
+  beforeEach(() => { h.days = []; });
+  it('is offered to a signed-in user or coordinator when one parish is open', async () => {
+    for (const role of ['user', 'coordinator']) {
+      setHint(role);
+      const { unmount } = mount('/services?month=2026-11&view=list&parish=holy-trinity');
+      expect((await screen.findByTestId('become')).textContent).toBe('Holy Trinity, Wellington');
+      unmount();
+    }
+  });
+  it('is not offered to visitors, admins, or when no single parish is open', async () => {
+    for (const [role, path] of [[null, '&parish=holy-trinity'], ['admin', '&parish=holy-trinity'], ['user', ''], ['user', '&parish=nope']] as const) {
+      setHint(role);
+      const { unmount } = mount(`/services?month=2026-11&view=list${path}`);
+      await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+      expect(screen.queryByTestId('become')).toBeNull();
+      unmount();
+    }
   });
 });

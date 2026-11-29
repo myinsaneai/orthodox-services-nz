@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PHOTO_URL_PATTERN } from '../src/lib/photoUrl';
 import { MAP_URL_PATTERN } from '../src/lib/mapUrl';
+import { newRequestFields, REASON_MIN, REASON_MAX, DECISION_REASON_MAX } from '../src/lib/coordinatorRequests';
 import { DEFAULT_NOTICE, draftFrom, noticePayload, TITLE_MAX, BODY_MAX } from '../src/lib/siteNotice';
 import { DAY_TEXT_MAX, serviceDayId, serviceDayPayload, templatePayload, entryTypePayload } from '../src/lib/scheduleDocs';
 
@@ -27,7 +28,7 @@ function block(name: string): string {
 
 describe('firestore.rules', () => {
   it('the code uses the expected collections', () => {
-    expect([...used].sort()).toEqual(['admins', 'groups', 'parishes', 'serviceDays', 'serviceEntryTypes', 'serviceTemplates', 'settings', 'users']);
+    expect([...used].sort()).toEqual(['admins', 'coordinatorRequests', 'groups', 'parishes', 'serviceDays', 'serviceEntryTypes', 'serviceTemplates', 'settings', 'users']);
   });
   it('every collection the code touches has a rule block', () => {
     used.forEach(c => expect(matched.has(c), `no rule for "${c}"`).toBe(true));
@@ -229,6 +230,62 @@ describe('the welcome message rules (settings/siteNotice)', () => {
   it('the limits in the code match the rule', () => {
     expect(TITLE_MAX).toBe(120);
     expect(BODY_MAX).toBe(5000);
+  });
+});
+
+describe('the coordinator request rules (coordinatorRequests)', () => {
+  const b = block('coordinatorRequests');
+  const keys = rules.slice(rules.indexOf('function reqAllKeys'), rules.indexOf('function freshRequestOk'));
+  const fresh = rules.slice(rules.indexOf('function freshRequestOk'), rules.indexOf('function userAfter'));
+  const decision = rules.slice(rules.indexOf('function decisionOk'), rules.indexOf('match /coordinatorRequests/'));
+  it('a person reads only their own requests, admins read all', () => {
+    expect(b).toMatch(/allow read: if isSignedIn\(\) && \(isAdminUp\(\) \|\| resource\.data\.uid == request\.auth\.uid\)/);
+  });
+  it('a new request is the person\'s own, named person_parish, a plain pending record', () => {
+    expect(b).toMatch(/allow create: if isSignedIn\(\) && freshRequestOk\(id\)/);
+    expect(fresh).toMatch(/request\.resource\.data\.uid == request\.auth\.uid/);
+    expect(fresh).toMatch(/id == request\.auth\.uid \+ '_' \+ request\.resource\.data\.parishId/);
+    expect(fresh).toMatch(/status == 'pending'/);
+    expect(fresh).toMatch(/seen == false/);
+    expect(fresh).toMatch(/decidedAt == null/);
+    expect(fresh).toMatch(/createdAt == request\.time/);
+  });
+  it('only a user or coordinator asks, for an existing parish they do not coordinate yet', () => {
+    expect(fresh).toMatch(/profileRoleIn\(\['user', 'coordinator'\]\)/);
+    expect(fresh).toMatch(/!\(request\.resource\.data\.parishId in get\(myProfile\(\)\)\.data\.get\('parishIds', \[\]\)\)/);
+    expect(fresh).toMatch(/exists\(\/databases\/\$\(database\)\/documents\/parishes\//);
+  });
+  it('the sizes match src/lib/coordinatorRequests.ts', () => {
+    expect(fresh).toContain(`reqStr('reason', ${REASON_MIN}, ${REASON_MAX})`);
+    expect(decision).toContain(`decisionReason.size() <= ${DECISION_REASON_MAX}`);
+  });
+  it('what the code saves has exactly the fields the rule allows', () => {
+    const allowed = [...keys.matchAll(/'(\w+)'/g)].map(m => m[1]).sort();
+    const saved = [...Object.keys(newRequestFields({ uid: 'u', userName: '', userEmail: '', parishId: 'p', parishName: 'P', reason: 'xxxxxxxxxx' })), 'createdAt'].sort();
+    expect(saved).toEqual(allowed);
+    expect(code).toMatch(/\.\.\.newRequestFields\(p\), createdAt: serverTimestamp\(\)/);
+  });
+  it('an admin decides a pending request that is not their own, with the server time and their own uid', () => {
+    expect(b).toMatch(/isAdminUp\(\) && resource\.data\.uid != request\.auth\.uid && resource\.data\.status == 'pending' &&\s+decisionOk\(\)/);
+    expect(decision).toMatch(/newKeys\(\)\.hasOnly\(\['status', 'decisionReason', 'decidedBy', 'decidedByName', 'decidedAt'\]\)/);
+    expect(decision).toMatch(/decidedBy == request\.auth\.uid/);
+    expect(decision).toMatch(/decidedAt == request\.time/);
+  });
+  it('declining needs a reason; approving must come with the coordinator role and the parish', () => {
+    expect(decision).toMatch(/status == 'approved' \|\|\s+request\.resource\.data\.decisionReason\.size\(\) >= 1/);
+    expect(decision).toMatch(/userAfter\(resource\.data\.uid\)\.data\.role == 'coordinator'/);
+    expect(decision).toMatch(/resource\.data\.parishId in userAfter\(resource\.data\.uid\)\.data\.parishIds/);
+    expect(rules).toMatch(/function userAfter\(uid\) \{ return getAfter\(/);
+  });
+  it('the person may ask again after a decision, dismiss it (only `seen`), and withdraw while pending', () => {
+    expect(b).toMatch(/resource\.data\.status in \['approved', 'declined'\] &&\s+freshRequestOk\(id\)/);
+    expect(b).toMatch(/newKeys\(\)\.hasOnly\(\['seen'\]\) && request\.resource\.data\.seen == true/);
+    expect(b).toMatch(/allow delete: if isSignedIn\(\) &&\s+\(\(resource\.data\.uid == request\.auth\.uid && resource\.data\.status == 'pending'\) \|\| isSuperAdmin\(\)\)/);
+  });
+  it('the approval writes the role in the way the users rule already allows an admin to', () => {
+    // roleChangeOk: only role and parishIds change, and a coordinator role may carry parishes
+    expect(rules).toMatch(/newKeys\(\)\.hasOnly\(\['role', 'parishIds'\]\)/);
+    expect(code).toMatch(/tx\.update\(userRef, \{ role: next\.role, parishIds: next\.parishIds \}\)/);
   });
 });
 

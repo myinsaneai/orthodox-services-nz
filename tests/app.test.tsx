@@ -34,6 +34,8 @@ vi.mock('../src/lib/firestore', () => ({
   setUserRole: async () => {}, deleteUserProfile: async () => {}, toMillis: () => 0,
 }));
 
+// The warnings about coordinator requests have their own tests; here they would only add Firebase calls.
+vi.mock('../src/admin/RequestBanners', () => ({ default: () => null }));
 vi.mock('../src/admin/avatarStorage', () => ({ uploadAvatar: async () => 'https://firebasestorage.googleapis.com/x', removeAvatars: async () => {} }));
 
 import App from '../src/App';
@@ -148,7 +150,7 @@ describe('admin area (My page)', () => {
     const main = screen.getByRole('navigation', { name: 'Main navigation' });
     expect(within(main).getByRole('link', { name: 'My page' }).getAttribute('href')).toBe('/admin');
     const sub = screen.getByRole('navigation', { name: 'My page sections' });
-    expect(within(sub).getAllByRole('link').map(a => a.textContent)).toEqual(['Profile', 'Schedule', 'Templates', 'Users', 'Site Setup']);
+    expect(within(sub).getAllByRole('link').map(a => a.textContent)).toEqual(['Profile', 'Schedule', 'Templates', 'Users', 'Requests', 'Site Setup']);
     expect(within(sub).getByRole('link', { name: 'Users' }).getAttribute('href')).toBe('/admin/users');
   });
   it('the Users line opens the Users page for an admin', async () => {

@@ -155,6 +155,68 @@ service cloud.firestore {
       allow delete: if isAdminUp();
     }
 
+    // ── Coordinator requests ────────────────────────────────────────────────
+    // coordinatorRequests/{uid}_{parishId}: a user or coordinator asks to coordinate one parish and says why
+    // (same limits as src/lib/coordinatorRequests.ts). An admin approves or declines; the person then reads the
+    // outcome and dismisses it (`seen`).
+    //   create / ask again   the person themselves, as a user or coordinator, for an existing parish they do not
+    //                        coordinate yet; always as a fresh "pending" record. Asking again replaces a decided one.
+    //   approve / decline    an admin or superadmin, only a pending request that is not their own. Approving must
+    //                        be done together with giving the person the coordinator role and the parish
+    //                        (checked on the state after the write, so a transaction or batch is required).
+    //   dismiss              the person, once decided: only `seen` changes.
+    //   withdraw             the person, while pending. A superadmin may delete any.
+    // Reading: the person's own requests, and every request for admins.
+    function reqAllKeys() {
+      return ['uid', 'parishId', 'parishName', 'userName', 'userEmail', 'reason', 'status',
+              'decisionReason', 'decidedBy', 'decidedByName', 'decidedAt', 'seen', 'createdAt'];
+    }
+    function freshRequestOk(id) {
+      return request.resource.data.keys().hasOnly(reqAllKeys())
+          && request.resource.data.keys().hasAll(reqAllKeys())
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.parishId is string
+          && request.resource.data.parishId.size() >= 1 && request.resource.data.parishId.size() <= 100
+          && id == request.auth.uid + '_' + request.resource.data.parishId
+          && reqStr('parishName', 1, 120) && optStr('userName', 200) && optStr('userEmail', 200)
+          && reqStr('reason', 10, 1000)
+          && request.resource.data.status == 'pending'
+          && request.resource.data.decisionReason == '' && request.resource.data.decidedBy == ''
+          && request.resource.data.decidedByName == '' && request.resource.data.decidedAt == null
+          && request.resource.data.seen == false
+          && request.resource.data.createdAt == request.time
+          && profileRoleIn(['user', 'coordinator'])
+          && !(request.resource.data.parishId in get(myProfile()).data.get('parishIds', []))
+          && exists(/databases/$(database)/documents/parishes/$(request.resource.data.parishId));
+    }
+    function userAfter(uid) { return getAfter(/databases/$(database)/documents/users/$(uid)); }
+    function decisionOk() {
+      return newKeys().hasOnly(['status', 'decisionReason', 'decidedBy', 'decidedByName', 'decidedAt'])
+          && request.resource.data.status in ['approved', 'declined']
+          && request.resource.data.decidedBy == request.auth.uid
+          && request.resource.data.decidedByName is string && request.resource.data.decidedByName.size() <= 200
+          && request.resource.data.decidedAt == request.time
+          && request.resource.data.decisionReason is string && request.resource.data.decisionReason.size() <= 500
+          && (request.resource.data.status == 'approved' ||
+              request.resource.data.decisionReason.size() >= 1)
+          && (request.resource.data.status == 'declined' ||
+              (userAfter(resource.data.uid).data.role == 'coordinator' &&
+               resource.data.parishId in userAfter(resource.data.uid).data.parishIds));
+    }
+    match /coordinatorRequests/{id} {
+      allow read: if isSignedIn() && (isAdminUp() || resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && freshRequestOk(id);
+      allow update: if isSignedIn() &&
+        ((resource.data.uid == request.auth.uid && resource.data.status in ['approved', 'declined'] &&
+          freshRequestOk(id)) ||
+         (resource.data.uid == request.auth.uid && resource.data.status in ['approved', 'declined'] &&
+          newKeys().hasOnly(['seen']) && request.resource.data.seen == true) ||
+         (isAdminUp() && resource.data.uid != request.auth.uid && resource.data.status == 'pending' &&
+          decisionOk()));
+      allow delete: if isSignedIn() &&
+        ((resource.data.uid == request.auth.uid && resource.data.status == 'pending') || isSuperAdmin());
+    }
+
     // ── User profiles ───────────────────────────────────────────────────────
     function newKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function textOk(field, max) {

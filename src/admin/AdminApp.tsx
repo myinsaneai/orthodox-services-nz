@@ -17,6 +17,7 @@ const UsersPage      = lazy(() => import('./UsersPage'));
 const ScheduleEditorPage = lazy(() => import('./ScheduleEditorPage'));
 const TemplatesPage  = lazy(() => import('./TemplatesPage'));
 const SiteSetupPage  = lazy(() => import('./SiteSetupPage'));
+const RequestsPage   = lazy(() => import('./RequestsPage'));
 
 const loadingFallback = (
   <div style={{ padding: 40, textAlign: 'center', fontFamily: 'sans-serif' }}>Loading…</div>
@@ -54,7 +55,10 @@ export default function AdminApp() {
           <Route path="site-setup" element={
             <AuthGuard minRole="admin"><SiteLayout><SiteSetupPage /></SiteLayout></AuthGuard>
           } />
-          {/* Future My page sections: groups, requests */}
+          <Route path="requests" element={
+            <AuthGuard minRole="admin"><SiteLayout><RequestsPage /></SiteLayout></AuthGuard>
+          } />
+          {/* Future My page sections: groups */}
         </Routes>
       </Suspense>
     </AuthProvider>

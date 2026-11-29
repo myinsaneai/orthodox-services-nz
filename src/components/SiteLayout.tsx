@@ -2,7 +2,7 @@
 // Public shell — Option A "Cathedral Classic": maroon header with the two
 // seals flanking the site title, nav row (Parishes / Calendar / About + language).
 
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useLang } from '../contexts/LangContext';
 import { t } from '../lib/i18n';
@@ -13,6 +13,9 @@ import { useRoleHint } from '../hooks/useRoleHint';
 import { setRoleHint } from '../lib/authHint';
 import { isAtLeast } from '../lib/roles';
 import type { RoleName } from '../lib/roles';
+// Loaded only for a signed-in person (it needs firebase/auth), never for ordinary visitors.
+const RequestBanners = lazy(() => import('../admin/RequestBanners'));
+
 import sealLeft from '../assets/seals/seal-left-ecumenical-patriarchate.png';
 import sealRight from '../assets/seals/seal-right-holy-metropolis-nz.png';
 
@@ -30,6 +33,7 @@ const MY_PAGE_SECTIONS: { to: string; key: StringKey; min: RoleName }[] = [
   { to: '/admin/schedule', key: 'navSchedule', min: 'coordinator' },
   { to: '/admin/templates', key: 'navTemplates', min: 'admin' },
   { to: '/admin/users',   key: 'navUsers',   min: 'admin' },
+  { to: '/admin/requests', key: 'navRequests', min: 'admin' },
   { to: '/admin/site-setup', key: 'navSiteSetup', min: 'admin' },
 ];
 
@@ -106,6 +110,8 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         </div>
         <img className="seal" src={sealRight} alt="Holy Metropolis of New Zealand" />
       </header>
+
+      {hasMyPage && <Suspense fallback={null}><RequestBanners /></Suspense>}
 
       {!pathname.startsWith('/admin') && <SiteNotice />}
 

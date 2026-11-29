@@ -9,11 +9,12 @@
 //   serviceEntryTypes/{id}         saved single lines ("9:00 Orthros") added to a day in the editor
 //   users/{uid}           one profile per signed-in person: role + (coordinators) parishIds
 //   admins/{uid}          retired: only read, once, to carry the first superadmin over to users/{uid}
+//   coordinatorRequests/{uid}_{parishId}  a person's request to coordinate a parish, and its outcome
 //   settings/site         site-wide settings
 
 import {
   collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot,
-  query, orderBy, where, serverTimestamp, updateDoc, limit, writeBatch,
+  query, orderBy, where, serverTimestamp, updateDoc, limit, writeBatch, runTransaction,
 } from 'firebase/firestore';
 import type { Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
@@ -22,6 +23,8 @@ import { signInMethods } from './signIn';
 import { safePhotoUrl } from './photoUrl';
 import { serviceDayId, serviceDayPayload, isEmptyDay, templatePayload, entryTypePayload } from './scheduleDocs';
 import { readNotice } from './siteNotice';
+import { requestId, newRequestFields, readRequest, afterApproval } from './coordinatorRequests';
+import type { CoordinatorRequest } from './coordinatorRequests';
 import type { SiteNotice, noticePayload } from './siteNotice';
 import type { SignInMethod } from './signIn';
 import type { RoleName } from './roles';
@@ -330,6 +333,87 @@ export async function setUserRole(uid: string, role: RoleName, keepParishIds: st
 /** Removes the profile (role and favourites) only; the sign-in account itself stays. */
 export async function deleteUserProfile(uid: string) {
   await deleteDoc(doc(db, 'users', uid));
+}
+
+// ─── Coordinator requests ─────────────────────────────────────────────────────
+
+const requestsOf = (docs: { id: string; data: () => Record<string, unknown> }[]) =>
+  docs.map(d => readRequest(d.id, d.data())).filter((r): r is CoordinatorRequest => r !== null);
+
+/** One person's own requests (to show "waiting", and the outcomes they have not dismissed). */
+export function subscribeMyRequests(uid: string, cb: (list: CoordinatorRequest[]) => void, onError?: () => void): Unsubscribe {
+  return onSnapshot(query(collection(db, 'coordinatorRequests'), where('uid', '==', uid)),
+    snap => cb(requestsOf(snap.docs)), () => onError?.());
+}
+
+/** Admins: the requests waiting for a decision. */
+export function subscribePendingRequests(cb: (list: CoordinatorRequest[]) => void, onError?: () => void): Unsubscribe {
+  return onSnapshot(query(collection(db, 'coordinatorRequests'), where('status', '==', 'pending')),
+    snap => cb(requestsOf(snap.docs)), () => onError?.());
+}
+
+/** A person's own profile (the public pages use it to know their real role and parishes). */
+export async function getUserProfile(uid: string): Promise<UserProfile | null> {
+  const snap = await getDoc(doc(db, 'users', uid));
+  return snap.exists() ? asProfile(uid, snap.data()) : null;
+}
+
+/** Ask to coordinate a parish. Asking again after a decision replaces the old record. */
+export async function submitCoordinatorRequest(
+  p: { uid: string; userName: string; userEmail: string; parishId: string; parishName: string; reason: string },
+) {
+  await setDoc(doc(db, 'coordinatorRequests', requestId(p.uid, p.parishId)), {
+    ...newRequestFields(p), createdAt: serverTimestamp(),
+  });
+}
+
+/** Withdraw a request that is still waiting. */
+export async function cancelCoordinatorRequest(id: string) {
+  await deleteDoc(doc(db, 'coordinatorRequests', id));
+}
+
+/** The person has read the outcome. */
+export async function dismissRequestOutcome(id: string) {
+  await updateDoc(doc(db, 'coordinatorRequests', id), { seen: true });
+}
+
+/** Error codes of approveRequest that the page explains in words. */
+export type ApproveProblem = 'not-pending' | 'no-profile' | 'not-eligible';
+export class ApproveError extends Error {
+  reason: ApproveProblem;
+  constructor(reason: ApproveProblem) { super(reason); this.reason = reason; }
+}
+
+/**
+ * An admin approves: in one step the person becomes a coordinator with this parish added (a coordinator
+ * keeps their other parishes) and the request is marked approved. Done in a transaction, so the role and the
+ * record can never disagree, and on the person's current role (it may have changed since they asked).
+ */
+export async function approveCoordinatorRequest(id: string, admin: { uid: string; name: string }) {
+  await runTransaction(db, async tx => {
+    const reqRef = doc(db, 'coordinatorRequests', id);
+    const req = await tx.get(reqRef);
+    const r = req.exists() ? readRequest(id, req.data()) : null;
+    if (!r || r.status !== 'pending') throw new ApproveError('not-pending');
+    const userRef = doc(db, 'users', r.uid);
+    const user = await tx.get(userRef);
+    if (!user.exists()) throw new ApproveError('no-profile');
+    const profile = asProfile(r.uid, user.data());
+    const next = afterApproval(profile.role, profile.parishIds, r.parishId);
+    if (!next) throw new ApproveError('not-eligible');
+    tx.update(userRef, { role: next.role, parishIds: next.parishIds });
+    tx.update(reqRef, {
+      status: 'approved', decidedBy: admin.uid, decidedByName: admin.name, decidedAt: serverTimestamp(),
+    });
+  });
+}
+
+/** An admin declines, with the reason the person will read. */
+export async function declineCoordinatorRequest(id: string, admin: { uid: string; name: string }, reason: string) {
+  await updateDoc(doc(db, 'coordinatorRequests', id), {
+    status: 'declined', decisionReason: reason.trim(), decidedBy: admin.uid, decidedByName: admin.name,
+    decidedAt: serverTimestamp(),
+  });
 }
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
